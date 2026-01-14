@@ -7,39 +7,48 @@ import com.reactivo.bootcamp.domain.exceptions.BusinessException;
 import com.reactivo.bootcamp.domain.model.Bootcamp;
 import com.reactivo.bootcamp.domain.model.BootcampCapacity;
 import com.reactivo.bootcamp.domain.model.BootcampIdCapacities;
+import com.reactivo.bootcamp.domain.model.BootcampWithCapacities;
+import com.reactivo.bootcamp.domain.model.CapacityWithTechnologies;
+import com.reactivo.bootcamp.domain.model.PagedBootcampResponse;
 import com.reactivo.bootcamp.domain.spi.BootcampCapacityClientPort;
 import com.reactivo.bootcamp.domain.spi.BootcampPersistencePort;
 import com.reactivo.bootcamp.domain.utils.ValidationHelper;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 public class BootcampUseCase implements BootcampServicePort {
 
     private final BootcampPersistencePort bootcampPersistencePort;
-    private final BootcampCapacityClientPort capacityBootcampClientPort;
+    private final BootcampCapacityClientPort bootcampCapacityClientPort;
     private final TransactionalPort transactionalPort;
 
     public BootcampUseCase(BootcampPersistencePort bootcampPersistencePort,
-                           BootcampCapacityClientPort capacityBootcampClientPort,
+                           BootcampCapacityClientPort bootcampCapacityClientPort,
                            TransactionalPort transactionalPort) {
         this.bootcampPersistencePort = bootcampPersistencePort;
-        this.capacityBootcampClientPort = capacityBootcampClientPort;
+        this.bootcampCapacityClientPort = bootcampCapacityClientPort;
         this.transactionalPort = transactionalPort;
     }
 
-    public Flux<Bootcamp> saveBootcamp(Flux<BootcampIdCapacities> capacities) {
-        return capacities
+    @Override
+    public Flux<Bootcamp> saveBootcamp(Flux<BootcampIdCapacities> bootcamps) {
+        return bootcamps
                 .flatMap(ValidationHelper::validateBootcamp)
                 .switchIfEmpty(Mono.error(new BusinessException(TechnicalMessage.INVALID_REQUEST)))
-                .filterWhen(cap ->
-                        bootcampPersistencePort.existByName(cap.name())
+                .filterWhen(bot ->
+                        bootcampPersistencePort.existByName(bot.name())
                                 .map(exists -> !exists)
                 )
-                .flatMap(cap -> transactionalPort.transactional(
-                        bootcampPersistencePort.save(createCapacity(cap))
-                                .flatMap(saved -> saveTechnologies(saved, cap.idCapacities())
+                .flatMap(bot -> transactionalPort.transactional(
+                        bootcampPersistencePort.save(createBootcamp(bot))
+                                .flatMap(saved -> saveCapacities(saved, bot.idCapacities())
                                         .thenReturn(saved)
                                         .onErrorResume(e -> rollback(saved)
                                                 .then(Mono.error(new BusinessException(TechnicalMessage.CLIENTE_CAPACITY_FAILED))))
@@ -47,10 +56,80 @@ public class BootcampUseCase implements BootcampServicePort {
                 ));
     }
 
-    private Mono<Void> saveTechnologies(Bootcamp capacity, List<Long> techIds) {
-        return capacityBootcampClientPort.saveAll(
-                Flux.fromIterable(techIds)
-                        .map(idTech -> new BootcampCapacity(idTech, capacity.id()))
+    @Override
+    public Mono<PagedBootcampResponse> findPagedBootcamps(int page, int size, String sortBy, boolean asc) {
+        Mono<Long> totalItemsMono = bootcampPersistencePort.countAll();
+
+        if ("count".equalsIgnoreCase(sortBy)) {
+            return bootcampCapacityClientPort
+                    .getBootcampIdGroupedCapacities(page, size, asc)
+                    .flatMap(capMap -> {
+                        if (capMap.isEmpty()) {
+                            return totalItemsMono.map(total ->
+                                    new PagedBootcampResponse(List.of(), page, size, total)
+                            );
+                        }
+
+                        List<Long> orderedBootcampIds = capMap.entrySet().stream()
+                                .sorted((e1, e2) -> {
+                                    int cmp = Integer.compare(
+                                            e1.getValue().size(),
+                                            e2.getValue().size()
+                                    );
+                                    return asc ? cmp : -cmp;
+                                })
+                                .map(Map.Entry::getKey)
+                                .toList();
+
+                        return bootcampPersistencePort.findByIds(orderedBootcampIds)
+                                .collectMap(Bootcamp::id)
+                                .zipWith(totalItemsMono)
+                                .map(tuple -> {
+                                    Map<Long, Bootcamp> bootcampById = tuple.getT1();
+                                    long totalItems = tuple.getT2();
+
+                                    List<BootcampWithCapacities> items = orderedBootcampIds.stream()
+                                            .map(id -> {
+                                                Bootcamp bot = bootcampById.get(id);
+                                                if (bot == null) return null;
+
+                                                return new BootcampWithCapacities(
+                                                        bot.id(),
+                                                        bot.name(),
+                                                        bot.description(),
+                                                        bot.releaseDate(),
+                                                        bot.duration(),
+                                                        capMap.get(id)
+                                                );
+                                            })
+                                            .filter(Objects::nonNull)
+                                            .toList();
+
+                                    return new PagedBootcampResponse(items, page, size, totalItems);
+                                });
+                    });
+        }
+
+        Flux<Bootcamp> bootcampFlux = bootcampPersistencePort.findAllPaged(page, size, "name", asc);
+
+        return Mono.zip(bootcampFlux.collectList(), totalItemsMono)
+                .flatMap(tuple -> {
+                    List<Bootcamp> bootcamps = tuple.getT1();
+                    long totalItems = tuple.getT2();
+
+                    List<Long> bootcampIds = bootcamps.stream()
+                            .map(Bootcamp::id)
+                            .toList();
+
+                    return bootcampCapacityClientPort.findCapacitiesByBootcampIds(bootcampIds)
+                            .map(capMap -> buildResponsePagedBootcampResponse(bootcamps, bootcampIds, capMap, page, size, totalItems));
+                });
+    }
+
+    private Mono<Void> saveCapacities(Bootcamp bootcamp, List<Long> capIds) {
+        return bootcampCapacityClientPort.saveAll(
+                Flux.fromIterable(capIds)
+                        .map(idCap -> new BootcampCapacity(idCap, bootcamp.id()))
         );
     }
 
@@ -58,8 +137,32 @@ public class BootcampUseCase implements BootcampServicePort {
         return bootcampPersistencePort.deleteById(capacity.id());
     }
 
-    private Bootcamp createCapacity(BootcampIdCapacities cap) {
-        return new Bootcamp(null, cap.name(), cap.description(), cap.releaseDate(), cap.duration());
+    private Bootcamp createBootcamp(BootcampIdCapacities bot) {
+        return new Bootcamp(null, bot.name(), bot.description(), bot.releaseDate(), bot.duration());
+    }
+
+    private PagedBootcampResponse buildResponsePagedBootcampResponse(List<Bootcamp> bootcamps,
+                                                                     List<Long> orderedBootcampIds,
+                                                                     Map<Long, List<CapacityWithTechnologies>> capacityWithTechnologies,
+                                                                     int page,
+                                                                     int size,
+                                                                     long totalItems) {
+        List<BootcampWithCapacities> items = new ArrayList<>();
+        for (Long bootcampId : orderedBootcampIds) {
+            Bootcamp bot = bootcamps.stream()
+                    .filter(b -> b.id().equals(bootcampId))
+                    .findFirst()
+                    .orElseThrow();
+
+            List<CapacityWithTechnologies> caps = capacityWithTechnologies.getOrDefault(bootcampId, Collections.emptyList())
+                    .stream()
+                    .sorted(Comparator.comparing(CapacityWithTechnologies::id))
+                    .toList();
+
+            items.add(new BootcampWithCapacities(bot.id(), bot.name(), bot.description(), bot.releaseDate(), bot.duration(), caps));
+        }
+
+        return new PagedBootcampResponse(items, page, size, totalItems);
     }
 
 }

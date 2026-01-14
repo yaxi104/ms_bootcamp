@@ -5,6 +5,8 @@ import com.reactivo.bootcamp.domain.enums.TechnicalMessage;
 import com.reactivo.bootcamp.domain.exceptions.BusinessException;
 import com.reactivo.bootcamp.domain.model.Bootcamp;
 import com.reactivo.bootcamp.domain.model.BootcampIdCapacities;
+import com.reactivo.bootcamp.domain.model.BootcampWithCapacities;
+import com.reactivo.bootcamp.domain.model.CapacityWithTechnologies;
 import com.reactivo.bootcamp.domain.spi.BootcampCapacityClientPort;
 import com.reactivo.bootcamp.domain.spi.BootcampPersistencePort;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,8 +19,11 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -125,4 +130,182 @@ class BootcampUseCaseTest {
 
         verify(bootcampPersistencePort, times(1)).deleteById(saved.id());
     }
+
+    @Test
+    void findPagedBootcampssortByCountAscTest() {
+        int page = 0;
+        int size = 10;
+
+        Bootcamp b1 = new Bootcamp(1L, "Bootcamp 1", "Desc", LocalDateTime.now(), 10);
+        Bootcamp b2 = new Bootcamp(2L, "Bootcamp 2", "Desc", LocalDateTime.now(), 10);
+        Bootcamp b3 = new Bootcamp(3L, "Bootcamp 3", "Desc", LocalDateTime.now(), 10);
+
+        Map<Long, List<CapacityWithTechnologies>> capMap = new LinkedHashMap<>();
+        capMap.put(1L, List.of(
+                new CapacityWithTechnologies(1L, "C1", "D1", List.of())
+        ));
+        capMap.put(3L, List.of(
+                new CapacityWithTechnologies(2L, "C2", "D2", List.of()),
+                new CapacityWithTechnologies(3L, "C3", "D3", List.of())
+        ));
+        capMap.put(2L, List.of(
+                new CapacityWithTechnologies(4L, "C4", "D4", List.of()),
+                new CapacityWithTechnologies(5L, "C5", "D5", List.of()),
+                new CapacityWithTechnologies(6L, "C6", "D6", List.of())
+        ));
+
+        when(capacityBootcampClientPort.getBootcampIdGroupedCapacities(page, size, true))
+                .thenReturn(Mono.just(capMap));
+
+        when(bootcampPersistencePort.findByIds(any()))
+                .thenReturn(Flux.just(b1, b2, b3));
+
+        when(bootcampPersistencePort.countAll())
+                .thenReturn(Mono.just(3L));
+
+        StepVerifier.create(useCase.findPagedBootcamps(page, size, "count", true))
+                .assertNext(response -> {
+                    List<BootcampWithCapacities> items = response.getItems();
+
+                    assertEquals(1L, items.get(0).id());
+                    assertEquals(3L, items.get(1).id());
+                    assertEquals(2L, items.get(2).id());
+                })
+                .verifyComplete();
+
+    }
+
+    @Test
+    void findPagedBootcampsSortByCountDescTest() {
+        int page = 0;
+        int size = 10;
+
+        Bootcamp b1 = new Bootcamp(1L, "Bootcamp 1", "Desc", LocalDateTime.now(), 10);
+        Bootcamp b2 = new Bootcamp(2L, "Bootcamp 2", "Desc", LocalDateTime.now(), 10);
+        Bootcamp b3 = new Bootcamp(3L, "Bootcamp 3", "Desc", LocalDateTime.now(), 10);
+
+        Map<Long, List<CapacityWithTechnologies>> capMap = new LinkedHashMap<>();
+        capMap.put(1L, List.of(
+                new CapacityWithTechnologies(1L, "C1", "D1", List.of())
+        ));
+        capMap.put(3L, List.of(
+                new CapacityWithTechnologies(2L, "C2", "D2", List.of()),
+                new CapacityWithTechnologies(3L, "C3", "D3", List.of())
+        ));
+        capMap.put(2L, List.of(
+                new CapacityWithTechnologies(4L, "C4", "D4", List.of()),
+                new CapacityWithTechnologies(5L, "C5", "D5", List.of()),
+                new CapacityWithTechnologies(6L, "C6", "D6", List.of())
+        ));
+
+        when(capacityBootcampClientPort.getBootcampIdGroupedCapacities(page, size, false))
+                .thenReturn(Mono.just(capMap));
+        when(bootcampPersistencePort.findByIds(any()))
+                .thenReturn(Flux.just(b1, b2, b3));
+        when(bootcampPersistencePort.countAll())
+                .thenReturn(Mono.just(3L));
+
+        StepVerifier.create(useCase.findPagedBootcamps(page, size, "count", false))
+                .assertNext(response -> {
+                    List<BootcampWithCapacities> items = response.getItems();
+
+                    assertEquals(3, items.size());
+                    assertEquals(2L, items.get(0).id());
+                    assertEquals(3L, items.get(1).id());
+                    assertEquals(1L, items.get(2).id());
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void findPagedBootcampsSortByNameAscTest() {
+        int page = 0;
+        int size = 10;
+        boolean asc = true;
+
+        Bootcamp b1 = new Bootcamp(1L, "Alpha", "Desc", LocalDateTime.now(), 10);
+        Bootcamp b2 = new Bootcamp(2L, "Beta", "Desc", LocalDateTime.now(), 20);
+
+        List<Bootcamp> bootcamps = List.of(b1, b2);
+
+        Map<Long, List<CapacityWithTechnologies>> capMap = Map.of(
+                1L, List.of(
+                        new CapacityWithTechnologies(1L, "C1", "D1", List.of())
+                ),
+                2L, List.of(
+                        new CapacityWithTechnologies(2L, "C2", "D2", List.of()),
+                        new CapacityWithTechnologies(3L, "C3", "D3", List.of())
+                )
+        );
+
+        when(bootcampPersistencePort.findAllPaged(page, size, "name", asc))
+                .thenReturn(Flux.fromIterable(bootcamps));
+
+        when(bootcampPersistencePort.countAll())
+                .thenReturn(Mono.just(2L));
+
+        when(capacityBootcampClientPort.findCapacitiesByBootcampIds(List.of(1L, 2L)))
+                .thenReturn(Mono.just(capMap));
+
+        StepVerifier.create(useCase.findPagedBootcamps(page, size, "name", asc))
+                .assertNext(response -> {
+                    List<BootcampWithCapacities> items = response.getItems();
+
+                    assertEquals(2, items.size());
+
+                    assertEquals(1L, items.get(0).id());
+                    assertEquals("Alpha", items.get(0).name());
+                    assertEquals(1, items.get(0).capacities().size());
+
+                    assertEquals(2L, items.get(1).id());
+                    assertEquals("Beta", items.get(1).name());
+                    assertEquals(2, items.get(1).capacities().size());
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void findPagedBootcampsSortByNameDescTest() {
+        int page = 0;
+        int size = 10;
+        boolean asc = false;
+
+        Bootcamp b1 = new Bootcamp(2L, "Beta", "Desc", LocalDateTime.now(), 20);
+        Bootcamp b2 = new Bootcamp(1L, "Alpha", "Desc", LocalDateTime.now(), 10);
+
+        List<Bootcamp> bootcamps = List.of(b1, b2);
+
+        Map<Long, List<CapacityWithTechnologies>> capMap = Map.of(
+                1L, List.of(
+                        new CapacityWithTechnologies(1L, "C1", "D1", List.of())
+                ),
+                2L, List.of(
+                        new CapacityWithTechnologies(2L, "C2", "D2", List.of())
+                )
+        );
+
+        when(bootcampPersistencePort.findAllPaged(page, size, "name", asc))
+                .thenReturn(Flux.fromIterable(bootcamps));
+
+        when(bootcampPersistencePort.countAll())
+                .thenReturn(Mono.just(2L));
+
+        when(capacityBootcampClientPort.findCapacitiesByBootcampIds(List.of(2L, 1L)))
+                .thenReturn(Mono.just(capMap));
+
+        StepVerifier.create(useCase.findPagedBootcamps(page, size, "name", asc))
+                .assertNext(response -> {
+                    List<BootcampWithCapacities> items = response.getItems();
+
+                    assertEquals(2, items.size());
+
+                    assertEquals(2L, items.get(0).id());
+                    assertEquals("Beta", items.get(0).name());
+
+                    assertEquals(1L, items.get(1).id());
+                    assertEquals("Alpha", items.get(1).name());
+                })
+                .verifyComplete();
+    }
+
 }

@@ -16,4 +16,9 @@ public interface BootcampPersistencePort {
 
     Mono<Void> deleteById(Long id);
 
+    Mono<Long> countAll();
+
+    Flux<Bootcamp> findAllPaged(int page, int size, String sortBy, boolean asc);
+
+    Flux<Bootcamp> findByIds(List<Long> ids);
 }

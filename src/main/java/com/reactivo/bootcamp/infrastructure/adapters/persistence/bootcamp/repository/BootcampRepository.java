@@ -7,9 +7,10 @@ import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Mono;
 
 @Repository
-public interface BootcampRepository extends ReactiveCrudRepository<BootcampEntity, Long> {
+public interface
+BootcampRepository extends ReactiveCrudRepository<BootcampEntity, Long> {
     Mono<Boolean> existsByName(String name);
 
-    @Query("SELECT COUNT(*) FROM CAPACITY")
+    @Query("SELECT COUNT(*) FROM BOOTCAMPS.BOOTCAMP")
     Mono<Long> countAll();
 }

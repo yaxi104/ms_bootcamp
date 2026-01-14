@@ -9,6 +9,7 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @AllArgsConstructor
@@ -44,4 +45,46 @@ public class BootcampPersistenceAdapter implements BootcampPersistencePort {
         return bootcampRepository.deleteById(id);
     }
 
+    @Override
+    public Mono<Long> countAll() {
+        return bootcampRepository.countAll();
+    }
+
+    @Override
+    public Flux<Bootcamp> findAllPaged(int page, int size, String sortBy, boolean asc) {
+        int offset = page * size;
+
+        String order = "ASC";
+        if (!asc) order = "DESC";
+
+        String query = "SELECT * FROM bootcamps.bootcamp ORDER BY " + sortBy + " " + order + " LIMIT " + size + " OFFSET " + offset;
+
+        return databaseClient.sql(query)
+                .map((row, meta) -> new Bootcamp(
+                        row.get("id", Long.class),
+                        row.get("name", String.class),
+                        row.get("description", String.class),
+                        row.get("release_date", LocalDateTime.class),
+                        row.get("duration", Integer.class)
+                ))
+                .all();
+    }
+
+    @Override
+    public Flux<Bootcamp> findByIds(List<Long> ids) {
+        return databaseClient.sql("""
+                            SELECT id, name, description, release_date, duration
+                            FROM bootcamps.bootcamp
+                            WHERE id IN (:ids)
+                        """)
+                .bind("ids", ids)
+                .map((row, meta) -> new Bootcamp(
+                        row.get("id", Long.class),
+                        row.get("name", String.class),
+                        row.get("description", String.class),
+                        row.get("release_date", LocalDateTime.class),
+                        row.get("duration", Integer.class)
+                ))
+                .all();
+    }
 }
