@@ -38,6 +38,9 @@ clients:
   bootcamp-capacity:
     base-url: "${CAPACITY_BOOTCAMP_BASE_URL:http://localhost:8082}"
     timeout-ms: 3000
+  technology:
+    base-url: "${TECHNOLOGY_BASE_URL:http://localhost:8081}"
+    timeout-ms: 3000
 
 resilience4j:
   circuitbreaker:
@@ -60,7 +63,9 @@ resilience4j:
           - com.reactivo.bootcamp.domain.exceptions.BusinessException
 
     instances:
-      capacityTechnology:
+      technologyClient:
+        base-config: default
+      bootcampCapacity:
         base-config: default
 
   retry:
@@ -73,7 +78,9 @@ resilience4j:
         maxWaitDuration: 10000ms
         initialInterval: 500ms
     instances:
-      capacityTechnologyRetry:
+      technologyClientRetry:
+        base-config: default
+      bootcampCapacityRetry:
         base-config: default
 
   bulkhead:
@@ -82,5 +89,7 @@ resilience4j:
         maxConcurrentCalls: 5
         maxWaitDuration: 1s
     instances:
-      capacityTechnologyBulkhead:
+      technologyClientBulkhead:
+        base-config: default
+      bootcampCapacityBulkhead:
         base-config: default

@@ -6,6 +6,7 @@ import com.reactivo.bootcamp.infrastructure.adapters.persistence.bootcamp.mapper
 import com.reactivo.bootcamp.infrastructure.adapters.persistence.bootcamp.repository.BootcampRepository;
 import lombok.AllArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -41,6 +42,7 @@ public class BootcampPersistenceAdapter implements BootcampPersistencePort {
     }
 
     @Override
+    @Transactional
     public Mono<Void> deleteById(Long id) {
         return bootcampRepository.deleteById(id);
     }

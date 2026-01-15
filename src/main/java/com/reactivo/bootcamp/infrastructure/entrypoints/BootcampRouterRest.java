@@ -8,6 +8,7 @@ import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
+import static org.springframework.web.reactive.function.server.RequestPredicates.DELETE;
 import static org.springframework.web.reactive.function.server.RequestPredicates.GET;
 import static org.springframework.web.reactive.function.server.RequestPredicates.POST;
 import static org.springframework.web.reactive.function.server.RequestPredicates.accept;
@@ -19,6 +20,9 @@ public class BootcampRouterRest {
     public RouterFunction<ServerResponse> routerFunction(BootcampHandlerImpl bootcampHandler) {
         return RouterFunctions
                 .route(POST("/bootcamps").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::createBootcamp)
-                .andRoute(GET("/bootcamps/paginado").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::getPagedBootcamp);
+                .andRoute(GET("/bootcamps/paginado").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::getPagedBootcamp)
+                .andRoute(DELETE("/bootcamp/{bootcampId}").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::deleteBootcamp);
+
     }
 }
+

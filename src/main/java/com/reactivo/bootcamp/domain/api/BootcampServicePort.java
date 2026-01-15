@@ -10,4 +10,6 @@ public interface BootcampServicePort {
     Flux<Bootcamp> saveBootcamp(Flux<BootcampIdCapacities> bootcampIdCapacitiesFlux);
 
     Mono<PagedBootcampResponse> findPagedBootcamps(int page, int size, String sortBy, boolean asc);
+
+    Mono<Void> deleteBootcamp(Long bootcampId);
 }

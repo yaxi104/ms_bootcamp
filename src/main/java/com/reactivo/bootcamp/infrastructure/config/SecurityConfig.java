@@ -28,6 +28,7 @@ public class SecurityConfig {
                         .pathMatchers("/public/**").permitAll()
                         .pathMatchers(HttpMethod.POST, "/bootcamps").hasRole(USER_ADMIN)
                         .pathMatchers(HttpMethod.GET, "/bootcamps/paginado").hasRole(USER_ADMIN)
+                        .pathMatchers(HttpMethod.DELETE, "/bootcamp/{bootcampId}").hasRole(USER_ADMIN)
                         .anyExchange().authenticated()
                 )
                 .addFilterAt(jwtAuthenticationFilter, SecurityWebFiltersOrder.AUTHENTICATION)

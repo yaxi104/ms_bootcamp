@@ -3,6 +3,7 @@ package com.reactivo.bootcamp.infrastructure.adapters.client;
 import com.reactivo.bootcamp.domain.model.BootcampCapacity;
 import com.reactivo.bootcamp.domain.model.CapacityWithTechnologies;
 import com.reactivo.bootcamp.domain.spi.BootcampCapacityClientPort;
+import com.reactivo.bootcamp.infrastructure.adapters.client.dto.BootcampCapacityClientProperties;
 import com.reactivo.bootcamp.infrastructure.adapters.client.dto.BootcampCapacityDTO;
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -12,11 +13,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -27,14 +31,25 @@ import java.util.stream.Collectors;
 @Slf4j
 public class BootcampCapacityClientAdapter implements BootcampCapacityClientPort {
 
-    private final WebClient bootcampCapacityWebClient;
+    private final WebClient webClient;
+
+    public BootcampCapacityClientAdapter(WebClient.Builder baseWebClientBuilder, BootcampCapacityClientProperties properties) {
+
+        HttpClient httpClient = HttpClient.create()
+                .responseTimeout(Duration.ofMillis(properties.getTimeoutMs()));
+
+        this.webClient = baseWebClientBuilder
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .baseUrl(properties.getBaseUrl())
+                .build();
+    }
 
     @Override
     @CircuitBreaker(name = "bootcampCapacity", fallbackMethod = "fallback")
     @Retry(name = "bootcampCapacityRetry")
     @Bulkhead(name = "bootcampCapacityBulkhead")
     public Mono<Void> saveAll(Flux<BootcampCapacity> capacities) {
-        return bootcampCapacityWebClient.post()
+        return webClient.post()
                 .uri("/bootcamp-capacidad")
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .body(toDTO(capacities), BootcampCapacityDTO.class)
@@ -49,7 +64,7 @@ public class BootcampCapacityClientAdapter implements BootcampCapacityClientPort
     @Retry(name = "bootcampCapacityRetry")
     @Bulkhead(name = "bootcampCapacityBulkhead")
     public Mono<Map<Long, List<CapacityWithTechnologies>>> findCapacitiesByBootcampIds(List<Long> bootcampIds) {
-        return bootcampCapacityWebClient.post()
+        return webClient.post()
                 .uri("/capacidades/bootcamps")
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .bodyValue(Map.of("bootcampIds", bootcampIds))
@@ -70,7 +85,7 @@ public class BootcampCapacityClientAdapter implements BootcampCapacityClientPort
     @Retry(name = "bootcampCapacityRetry")
     @Bulkhead(name = "bootcampCapacityBulkhead")
     public Mono<Map<Long, List<CapacityWithTechnologies>>> getBootcampIdGroupedCapacities(int page, int size, boolean asc) {
-        return bootcampCapacityWebClient.get()
+        return webClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/bootcamp-capacidades")
                         .queryParam("page", page)
@@ -91,6 +106,22 @@ public class BootcampCapacityClientAdapter implements BootcampCapacityClientPort
                 );
     }
 
+    @Override
+    @CircuitBreaker(name = "bootcampCapacity", fallbackMethod = "deleteCapacitiesFallback")
+    @Retry(name = "bootcampCapacityRetry")
+    @Bulkhead(name = "bootcampCapacityBulkhead")
+    public Mono<List<Long>> deleteCapacitiesByBootcamp(Long bootcampId) {
+        return webClient.delete()
+                .uri("/capacidades/eliminar-por-bootcamp/{bootcampId}", bootcampId)
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<List<Long>>() {
+                })
+                .doOnSuccess(ids ->
+                        log.info("Capacities deleted for bootcamp {}: {}", bootcampId, ids))
+                .doOnError(ex ->
+                        log.error("Error deleting capacities for bootcamp {}", bootcampId, ex));
+    }
+
     @SuppressWarnings("unused")
     private Mono<Void> fallback(Flux<BootcampCapacity> capacities, Throwable ex) {
         log.warn("Fallback executed for bootcampCapacityClient due to: {}", ex.toString());
@@ -107,6 +138,13 @@ public class BootcampCapacityClientAdapter implements BootcampCapacityClientPort
     private Mono<Map<Long, List<CapacityWithTechnologies>>> getGroupedCapacitiesFallback(int page, int size, boolean asc, Throwable ex) {
         log.warn("Fallback executed for getGroupedCapacitiesFallback due to: {}", ex.toString());
         return Mono.just(Collections.emptyMap());
+    }
+
+    @SuppressWarnings("unused")
+    private Mono<List<Long>> deleteCapacitiesFallback(Long bootcampId, Throwable ex) {
+        log.warn("Fallback deleteCapacitiesByBootcamp for bootcampId {} due to {}",
+                bootcampId, ex.toString());
+        return Mono.just(List.of());
     }
 
     private Flux<BootcampCapacityDTO> toDTO(Flux<BootcampCapacity> capacityFlux) {

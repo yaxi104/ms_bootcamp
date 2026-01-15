@@ -15,4 +15,6 @@ public interface BootcampCapacityClientPort {
     Mono<Map<Long, List<CapacityWithTechnologies>>> findCapacitiesByBootcampIds(List<Long> bootcampIds);
 
     Mono<Map<Long, List<CapacityWithTechnologies>>> getBootcampIdGroupedCapacities(int page, int size, boolean asc);
+
+    Mono<List<Long>> deleteCapacitiesByBootcamp(Long bootcampId);
 }

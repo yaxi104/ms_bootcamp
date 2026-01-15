@@ -12,6 +12,7 @@ import com.reactivo.bootcamp.domain.model.CapacityWithTechnologies;
 import com.reactivo.bootcamp.domain.model.PagedBootcampResponse;
 import com.reactivo.bootcamp.domain.spi.BootcampCapacityClientPort;
 import com.reactivo.bootcamp.domain.spi.BootcampPersistencePort;
+import com.reactivo.bootcamp.domain.spi.TechnologyClientPort;
 import com.reactivo.bootcamp.domain.utils.ValidationHelper;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -27,13 +28,16 @@ public class BootcampUseCase implements BootcampServicePort {
 
     private final BootcampPersistencePort bootcampPersistencePort;
     private final BootcampCapacityClientPort bootcampCapacityClientPort;
+    private final TechnologyClientPort technologyClientPort;
     private final TransactionalPort transactionalPort;
 
     public BootcampUseCase(BootcampPersistencePort bootcampPersistencePort,
                            BootcampCapacityClientPort bootcampCapacityClientPort,
+                           TechnologyClientPort technologyClientPort,
                            TransactionalPort transactionalPort) {
         this.bootcampPersistencePort = bootcampPersistencePort;
         this.bootcampCapacityClientPort = bootcampCapacityClientPort;
+        this.technologyClientPort = technologyClientPort;
         this.transactionalPort = transactionalPort;
     }
 
@@ -124,6 +128,18 @@ public class BootcampUseCase implements BootcampServicePort {
                     return bootcampCapacityClientPort.findCapacitiesByBootcampIds(bootcampIds)
                             .map(capMap -> buildResponsePagedBootcampResponse(bootcamps, bootcampIds, capMap, page, size, totalItems));
                 });
+    }
+
+    @Override
+    public Mono<Void> deleteBootcamp(Long bootcampId) {
+        return bootcampCapacityClientPort.deleteCapacitiesByBootcamp(bootcampId)
+                .flatMap(capacityIds ->
+                        technologyClientPort.deleteTechnologiesByCapacities(capacityIds)
+                                .thenReturn(capacityIds)
+                )
+                .flatMap(capacityIds ->
+                        bootcampPersistencePort.deleteById(bootcampId)
+                );
     }
 
     private Mono<Void> saveCapacities(Bootcamp bootcamp, List<Long> capIds) {

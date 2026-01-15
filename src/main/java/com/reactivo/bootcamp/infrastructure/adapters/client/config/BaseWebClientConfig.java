@@ -1,6 +1,5 @@
 package com.reactivo.bootcamp.infrastructure.adapters.client.config;
 
-import com.reactivo.bootcamp.infrastructure.adapters.client.dto.BootcampCapacityClientProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -11,23 +10,18 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 
-import java.time.Duration;
-
 import static com.reactivo.bootcamp.infrastructure.entrypoints.util.Constants.AUTH_TOKEN;
 import static com.reactivo.bootcamp.infrastructure.entrypoints.util.Constants.X_MESSAGE_ID;
 
 @Configuration
-public class BootcampCapacityClientConfig {
+public class BaseWebClientConfig {
 
     @Bean
-    public WebClient bootcampCapacityWebClient(
-            BootcampCapacityClientProperties properties) {
+    public WebClient.Builder baseWebClientBuilder() {
 
-        HttpClient httpClient = HttpClient.create()
-                .responseTimeout(Duration.ofMillis(properties.getTimeoutMs()));
+        HttpClient httpClient = HttpClient.create();
 
         return WebClient.builder()
-                .baseUrl(properties.getBaseUrl())
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .filter((request, next) ->
@@ -51,8 +45,6 @@ public class BootcampCapacityClientConfig {
                             }
 
                             return next.exchange(builder.build());
-                        })
-                )
-                .build();
+                        }));
     }
 }
