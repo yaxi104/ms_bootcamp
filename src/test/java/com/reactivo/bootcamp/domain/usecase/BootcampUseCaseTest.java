@@ -9,6 +9,7 @@ import com.reactivo.bootcamp.domain.model.BootcampWithCapacities;
 import com.reactivo.bootcamp.domain.model.CapacityWithTechnologies;
 import com.reactivo.bootcamp.domain.spi.BootcampCapacityClientPort;
 import com.reactivo.bootcamp.domain.spi.BootcampPersistencePort;
+import com.reactivo.bootcamp.domain.spi.TechnologyClientPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,14 +20,17 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -40,13 +44,21 @@ class BootcampUseCaseTest {
     private BootcampCapacityClientPort capacityBootcampClientPort;
 
     @Mock
+    private TechnologyClientPort technologyClientPort;
+
+    @Mock
     private TransactionalPort transactionalPort;
 
     private BootcampUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        useCase = new BootcampUseCase(bootcampPersistencePort, capacityBootcampClientPort, transactionalPort);
+        useCase = new BootcampUseCase(
+                bootcampPersistencePort,
+                capacityBootcampClientPort,
+                technologyClientPort,
+                transactionalPort
+        );
     }
 
     @Test
@@ -308,4 +320,113 @@ class BootcampUseCaseTest {
                 .verifyComplete();
     }
 
+    @Test
+    void deleteBootcampSuccessTest() {
+        Long bootcampId = 1L;
+        List<Long> capacityIds = List.of(10L, 20L);
+
+        when(capacityBootcampClientPort.deleteCapacitiesByBootcamp(bootcampId))
+                .thenReturn(Mono.just(capacityIds));
+        when(technologyClientPort.deleteTechnologiesByCapacities(capacityIds))
+                .thenReturn(Mono.empty());
+        when(bootcampPersistencePort.deleteById(bootcampId))
+                .thenReturn(Mono.empty());
+
+        StepVerifier.create(useCase.deleteBootcamp(bootcampId))
+                .verifyComplete();
+
+        verify(capacityBootcampClientPort).deleteCapacitiesByBootcamp(bootcampId);
+        verify(technologyClientPort).deleteTechnologiesByCapacities(capacityIds);
+        verify(bootcampPersistencePort).deleteById(bootcampId);
+    }
+
+    @Test
+    void deleteBootcampFailsOnCapacityDeleteTest() {
+        Long bootcampId = 1L;
+        RuntimeException error = new RuntimeException("DB error");
+
+        when(capacityBootcampClientPort.deleteCapacitiesByBootcamp(bootcampId))
+                .thenReturn(Mono.error(error));
+
+        StepVerifier.create(useCase.deleteBootcamp(bootcampId))
+                .expectErrorMatches(ex -> ex.equals(error))
+                .verify();
+
+        verify(capacityBootcampClientPort).deleteCapacitiesByBootcamp(bootcampId);
+        verifyNoInteractions(technologyClientPort);
+        verifyNoInteractions(bootcampPersistencePort);
+    }
+
+    @Test
+    void deleteBootcampFailsOnTechnologyDeleteTest() {
+        Long bootcampId = 1L;
+        List<Long> capacityIds = List.of(10L, 20L);
+        RuntimeException error = new RuntimeException("Tech deletion error");
+
+        when(capacityBootcampClientPort.deleteCapacitiesByBootcamp(bootcampId))
+                .thenReturn(Mono.just(capacityIds));
+        when(technologyClientPort.deleteTechnologiesByCapacities(capacityIds))
+                .thenReturn(Mono.error(error));
+
+        StepVerifier.create(useCase.deleteBootcamp(bootcampId))
+                .expectErrorMatches(ex -> ex.equals(error))
+                .verify();
+
+        verify(capacityBootcampClientPort).deleteCapacitiesByBootcamp(bootcampId);
+        verify(technologyClientPort).deleteTechnologiesByCapacities(capacityIds);
+        verifyNoInteractions(bootcampPersistencePort);
+    }
+
+    @Test
+    void findBootcampsByIdsNullInputTest() {
+        StepVerifier.create(useCase.findBootcampsByIds(null))
+                .expectErrorMatches(ex -> ex instanceof BusinessException &&
+                        ((BusinessException) ex).getTechnicalMessage() == TechnicalMessage.INVALID_REQUEST)
+                .verify();
+    }
+
+    @Test
+    void findBootcampsByIdsEmptyListTest() {
+        StepVerifier.create(useCase.findBootcampsByIds(List.of()))
+                .expectNextCount(0)
+                .verifyComplete();
+    }
+
+    @Test
+    void findBootcampsByIdsSuccessTest() {
+        List<Long> ids = List.of(1L, 2L);
+        Bootcamp b1 = new Bootcamp(1L, "B1", "Desc1", LocalDateTime.now(), 10);
+        Bootcamp b2 = new Bootcamp(2L, "B2", "Desc2", LocalDateTime.now(), 20);
+
+        when(bootcampPersistencePort.findByIds(ids)).thenReturn(Flux.just(b1, b2));
+
+        StepVerifier.create(useCase.findBootcampsByIds(ids))
+                .expectNext(b1, b2)
+                .verifyComplete();
+
+        verify(bootcampPersistencePort).findByIds(ids);
+    }
+
+    @Test
+    void saveBootcampEmptyFluxTest() {
+        StepVerifier.create(useCase.saveBootcamp(Flux.empty()))
+                .expectError(BusinessException.class)
+                .verify();
+    }
+
+    @Test
+    void findPagedBootcampsEmptyCapMapTest() {
+        int page = 0, size = 10;
+
+        when(capacityBootcampClientPort.getBootcampIdGroupedCapacities(page, size, true))
+                .thenReturn(Mono.just(Collections.emptyMap()));
+        when(bootcampPersistencePort.countAll()).thenReturn(Mono.just(0L));
+
+        StepVerifier.create(useCase.findPagedBootcamps(page, size, "count", true))
+                .assertNext(response -> {
+                    assertTrue(response.getItems().isEmpty());
+                    assertEquals(0, response.getTotalItems());
+                })
+                .verifyComplete();
+    }
 }
