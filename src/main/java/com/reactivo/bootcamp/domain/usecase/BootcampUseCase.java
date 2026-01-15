@@ -142,6 +142,17 @@ public class BootcampUseCase implements BootcampServicePort {
                 );
     }
 
+    @Override
+    public Flux<Bootcamp> findBootcampsByIds(List<Long> ids) {
+        if (ids == null) {
+            return Flux.error(new BusinessException(TechnicalMessage.INVALID_REQUEST));
+        }
+        if (ids.isEmpty()) {
+            return Flux.empty();
+        }
+        return bootcampPersistencePort.findByIds(ids);
+    }
+
     private Mono<Void> saveCapacities(Bootcamp bootcamp, List<Long> capIds) {
         return bootcampCapacityClientPort.saveAll(
                 Flux.fromIterable(capIds)

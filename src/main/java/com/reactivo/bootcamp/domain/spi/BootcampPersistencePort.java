@@ -22,3 +22,4 @@ public interface BootcampPersistencePort {
 
     Flux<Bootcamp> findByIds(List<Long> ids);
 }
+

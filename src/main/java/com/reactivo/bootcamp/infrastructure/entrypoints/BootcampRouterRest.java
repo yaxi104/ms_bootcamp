@@ -21,7 +21,8 @@ public class BootcampRouterRest {
         return RouterFunctions
                 .route(POST("/bootcamps").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::createBootcamp)
                 .andRoute(GET("/bootcamps/paginado").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::getPagedBootcamp)
-                .andRoute(DELETE("/bootcamp/{bootcampId}").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::deleteBootcamp);
+                .andRoute(DELETE("/bootcamp/{bootcampId}").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::deleteBootcamp)
+                .andRoute(POST("/bootcamp/ids").and(accept(MediaType.APPLICATION_JSON)), bootcampHandler::getBootcampsByIds);
 
     }
 }

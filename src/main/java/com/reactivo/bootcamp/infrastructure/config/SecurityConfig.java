@@ -11,6 +11,7 @@ import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 
 import static com.reactivo.bootcamp.infrastructure.entrypoints.util.Constants.USER_ADMIN;
+import static com.reactivo.bootcamp.infrastructure.entrypoints.util.Constants.USER_PERSON;
 
 @EnableWebFluxSecurity
 @Configuration
@@ -29,6 +30,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.POST, "/bootcamps").hasRole(USER_ADMIN)
                         .pathMatchers(HttpMethod.GET, "/bootcamps/paginado").hasRole(USER_ADMIN)
                         .pathMatchers(HttpMethod.DELETE, "/bootcamp/{bootcampId}").hasRole(USER_ADMIN)
+                        .pathMatchers(HttpMethod.POST, "/bootcamp/ids").hasRole(USER_PERSON)
                         .anyExchange().authenticated()
                 )
                 .addFilterAt(jwtAuthenticationFilter, SecurityWebFiltersOrder.AUTHENTICATION)

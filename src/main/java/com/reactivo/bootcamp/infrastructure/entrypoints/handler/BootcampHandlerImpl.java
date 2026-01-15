@@ -6,6 +6,7 @@ import com.reactivo.bootcamp.domain.exceptions.BusinessException;
 import com.reactivo.bootcamp.domain.exceptions.TechnicalException;
 import com.reactivo.bootcamp.domain.model.BootcampIdCapacities;
 import com.reactivo.bootcamp.infrastructure.entrypoints.dto.request.BootcampDTO;
+import com.reactivo.bootcamp.infrastructure.entrypoints.dto.request.IdsRequest;
 import com.reactivo.bootcamp.infrastructure.entrypoints.mapper.BootcampMapper;
 import com.reactivo.bootcamp.infrastructure.entrypoints.util.ErrorDTO;
 import com.reactivo.bootcamp.infrastructure.entrypoints.util.HandlerUtils;
@@ -178,5 +179,33 @@ public class BootcampHandlerImpl {
                                         .code(TechnicalMessage.INTERNAL_ERROR.getCode())
                                         .message(TechnicalMessage.INTERNAL_ERROR.getMessage())
                                         .build())));
+    }
+
+    public Mono<ServerResponse> getBootcampsByIds(ServerRequest request) {
+        String messageId = handlerUtils.getMessageId(request);
+        String token = request.headers().firstHeader(HttpHeaders.AUTHORIZATION);
+
+        return request.bodyToMono(IdsRequest.class)
+                .flatMapMany(req ->
+                        bootcampServicePort.findBootcampsByIds(req.ids())
+                )
+                .collectList()
+                .flatMap(bootcamps ->
+                        ServerResponse.ok()
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .bodyValue(bootcamps)
+                )
+                .contextWrite(ctx -> {
+                    if (messageId != null) ctx = ctx.put(X_MESSAGE_ID, messageId);
+                    if (token != null) ctx = ctx.put(AUTH_TOKEN, token);
+                    return ctx;
+                })
+                .onErrorResume(ex ->
+                        handlerUtils.buildErrorResponse(
+                                HttpStatus.INTERNAL_SERVER_ERROR,
+                                messageId,
+                                TechnicalMessage.INTERNAL_ERROR,
+                                List.of()
+                        ));
     }
 }

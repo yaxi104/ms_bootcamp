@@ -26,19 +26,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-@Component
-@RequiredArgsConstructor
 @Slf4j
 public class BootcampCapacityClientAdapter implements BootcampCapacityClientPort {
 
     private final WebClient webClient;
 
-    public BootcampCapacityClientAdapter(WebClient.Builder baseWebClientBuilder, BootcampCapacityClientProperties properties) {
-
+    public BootcampCapacityClientAdapter(WebClient.Builder builder, BootcampCapacityClientProperties properties) {
         HttpClient httpClient = HttpClient.create()
                 .responseTimeout(Duration.ofMillis(properties.getTimeoutMs()));
 
-        this.webClient = baseWebClientBuilder
+        this.webClient = builder
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .baseUrl(properties.getBaseUrl())
                 .build();

@@ -5,10 +5,8 @@ import com.reactivo.bootcamp.infrastructure.adapters.client.dto.TechnologyClient
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
-import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
@@ -17,21 +15,16 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
-@Component
-@RequiredArgsConstructor
 @Slf4j
 public class TechnologyClientAdapter implements TechnologyClientPort {
 
     private final WebClient webClient;
 
-    public TechnologyClientAdapter(
-            WebClient.Builder baseWebClientBuilder,
-            TechnologyClientProperties properties) {
-
+    public TechnologyClientAdapter(WebClient.Builder builder, TechnologyClientProperties properties) {
         HttpClient httpClient = HttpClient.create()
                 .responseTimeout(Duration.ofMillis(properties.getTimeoutMs()));
 
-        this.webClient = baseWebClientBuilder
+        this.webClient = builder
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .baseUrl(properties.getBaseUrl())
                 .build();
@@ -47,10 +40,8 @@ public class TechnologyClientAdapter implements TechnologyClientPort {
                 .bodyValue(Map.of("ids", capacityIds))
                 .retrieve()
                 .bodyToMono(Void.class)
-                .doOnSuccess(v ->
-                        log.info("Technologies deleted for capacities {}", capacityIds))
-                .doOnError(ex ->
-                        log.error("Error deleting technologies for capacities {}", capacityIds, ex));
+                .doOnSuccess(v -> log.info("Technologies deleted for capacities {}", capacityIds))
+                .doOnError(ex -> log.error("Error deleting technologies for capacities {}", capacityIds, ex));
     }
 
     @SuppressWarnings("unused")
@@ -60,3 +51,4 @@ public class TechnologyClientAdapter implements TechnologyClientPort {
         return Mono.error(ex);
     }
 }
+
